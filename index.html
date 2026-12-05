@@ -1,0 +1,2043 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Backbone Window Management — Remote PC Mirror</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1a2640;
+      --surface-3: #0f172a;
+      --border: #263554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --mint: #34d399;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --indigo: #818cf8;
+      --radius: 15px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .app-wrap {
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 10px 10px 88px;
+    }
+
+    /* Topbars */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: #172542;
+      border: 1.5px solid var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: var(--cyan);
+      font-size: 13.5px;
+      flex-shrink: 0;
+    }
+
+    .brand-text { min-width: 0; }
+    .brand-title { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Fleet Cards */
+    .fleet-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 8px;
+    }
+
+    .pc-card {
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .pc-card.selected {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+    }
+
+    .pc-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .pc-card-id { font-size: 11px; font-weight: 800; color: var(--cyan); text-transform: uppercase; }
+    .pc-card-name { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pc-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10.5px; color: var(--muted); }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.25px;
+      border: 1px solid transparent;
+      flex-shrink: 0;
+    }
+
+    .pill .dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: currentColor; }
+    .pill-running .dot { animation: pulseDot 1.2s infinite; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(1.3); } }
+    .pill-online { color: var(--emerald); background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35); }
+    .pill-running { color: var(--cyan); background: rgba(34, 211, 238, 0.14); border-color: rgba(34, 211, 238, 0.4); }
+    .pill-offline { color: var(--rose); background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.35); }
+    .pill-warn { color: var(--amber); background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); }
+    .pill-schema { color: var(--indigo); background: rgba(129, 140, 248, 0.14); border-color: rgba(129, 140, 248, 0.35); }
+
+    /* Cards & Accordions */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px;
+      margin-bottom: 11px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .accordion {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 11px;
+      overflow: hidden;
+    }
+
+    .acc-trigger {
+      width: 100%;
+      background: var(--surface-3);
+      border: none;
+      color: var(--text);
+      padding: 12px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .acc-body { padding: 12px 13px; border-top: 1px solid var(--border); }
+    .accordion.collapsed .acc-body { display: none; }
+    .acc-chev { font-size: 11px; color: var(--muted); transition: transform 0.18s; }
+    .accordion.collapsed .acc-chev { transform: rotate(-90deg); }
+
+    /* Form Inputs */
+    .field { margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="email"],
+    input[type="password"],
+    select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    input:focus, select:focus { border-color: var(--cyan); }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+    .row-2:last-child { margin-bottom: 0; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .row-3:last-child { margin-bottom: 0; }
+
+    .hint-box {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px dashed var(--border);
+      border-radius: 9px;
+      padding: 6px 9px;
+      margin-top: 5px;
+    }
+
+    .match-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      margin-top: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+
+    .toggle-row:last-child { margin-bottom: 0; }
+    .toggle-row span { font-size: 12.2px; font-weight: 600; line-height: 1.35; }
+    .toggle-row input { width: 19px; height: 19px; accent-color: var(--cyan); flex-shrink: 0; margin-top: 1px; }
+
+    .shutdown-row {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: rgba(244, 63, 94, 0.08);
+    }
+
+    .shutdown-row.active {
+      border-color: var(--rose);
+      background: rgba(244, 63, 94, 0.2);
+      color: #fecdd3;
+    }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--cyan); color: #041b24; }
+    .btn-emerald { background: var(--emerald); color: #032219; }
+    .btn-danger { background: var(--rose); color: #fff; }
+    .btn-amber { background: var(--amber); color: #241602; }
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: auto;
+      padding: 6px 10px;
+      font-size: 11.5px;
+    }
+    .btn-sm { padding: 7px 10px; font-size: 12px; border-radius: 9px; }
+
+    /* Live Monitor Metrics */
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .stat-tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .stat-num { font-size: 17px; font-weight: 800; line-height: 1.1; }
+    .stat-lbl { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    .prog-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .prog-track { width: 100%; height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.35s ease; }
+
+    .acc-list { display: flex; flex-direction: column; gap: 5px; max-height: 155px; overflow-y: auto; margin-top: 9px; }
+    .acc-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 8px; padding: 6px 9px; font-size: 11.5px; }
+    .acc-name { font-weight: 700; white-space: nowrap; }
+    .acc-stat { color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Terminal & History */
+    .terminal-box {
+      background: #060b16;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      height: 60vh;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .term-line-saved { color: #34d399; }
+    .term-line-warn { color: #fbbf24; }
+    .term-line-err { color: #fb7185; }
+    .term-line-done { color: #38bdf8; font-weight: 700; }
+
+    .hist-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+      cursor: pointer;
+    }
+    .hist-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .hist-date { font-weight: 700; font-size: 12.5px; }
+    .hist-meta { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .hist-badges { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; font-weight: 700; }
+    .badge { padding: 3px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+    .hist-accounts { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 11.5px; color: var(--muted); display: none; }
+    .hist-item.open .hist-accounts { display: block; }
+
+    /* Banners */
+    .banner { border-radius: 11px; padding: 9px 11px; font-size: 12px; margin-bottom: 10px; border: 1px solid transparent; }
+    .banner-err { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.4); color: #fecdd3; }
+    .banner-ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.4); color: #a7f3d0; }
+    .banner-info { background: rgba(34, 211, 238, 0.12); border-color: rgba(34, 211, 238, 0.35); color: #cffafe; }
+
+    /* Fullscreen Modal (Visual Account Picker & Route Preview) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.88);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 8px;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 580px;
+      max-height: 92vh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 12px 14px;
+      background: var(--surface-3);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .modal-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .modal-foot {
+      padding: 10px 14px;
+      background: var(--surface-3);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .picker-block {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      margin-bottom: 10px;
+    }
+
+    .picker-block-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 7px;
+      margin-bottom: 7px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .picker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 4px;
+      border-bottom: 1px dashed rgba(38, 53, 84, 0.6);
+    }
+
+    .picker-row:last-child { border-bottom: none; }
+    .picker-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: pointer; }
+    .picker-left input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--cyan); flex-shrink: 0; }
+    .picker-label { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .picker-num-inp { width: 76px !important; padding: 5px 7px !important; font-size: 12.5px !important; text-align: center; }
+
+    .preview-list {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      max-height: 44vh;
+      overflow-y: auto;
+      line-height: 1.55;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(11, 17, 32, 0.96);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .bottom-nav-inner {
+      width: 100%;
+      max-width: 580px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+      gap: 6px;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .nav-btn.active { color: var(--cyan); background: rgba(34, 211, 238, 0.12); border-color: rgba(34, 211, 238, 0.3); }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .small { font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <!-- LOGIN VIEW -->
+    <div id="loginView" class="card" style="margin-top:26px;padding:18px 16px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+        <div class="brand-icon">BB</div>
+        <div>
+          <h2 style="margin:0;font-size:18px;">Backbone Fleet Control</h2>
+          <div class="small muted">1:1 Exact PC Mirror • Auto-Sync GUI</div>
+        </div>
+      </div>
+      <p class="small muted" style="margin:0 0 14px;">আপনার Firebase ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন। প্রতিটি পিসির হুবহু ডেস্কটপ GUI অপশন অটোমেটিক সিঙ্ক হয়ে যাবে।</p>
+      <div id="loginError" class="banner banner-err hidden"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="emailInput">Email</label>
+          <input id="emailInput" type="email" autocomplete="username" placeholder="you@example.com" required />
+        </div>
+        <div class="field">
+          <label for="passInput">Password</label>
+          <input id="passInput" type="password" autocomplete="current-password" placeholder="••••••••" required />
+        </div>
+        <button id="loginBtn" class="btn btn-primary" type="submit">Sign In & Load Fleet</button>
+      </form>
+    </div>
+
+    <!-- MAIN APP VIEW -->
+    <div id="mainView" class="hidden">
+      <!-- Top Bar -->
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-icon">BB</div>
+          <div class="brand-text">
+            <div class="brand-title">Backbone Fleet Control</div>
+            <div id="operatorEmailEl" class="brand-sub">Signed in</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="addManualPcBtn" class="btn btn-ghost" type="button">+ PC</button>
+          <button id="logoutBtn" class="btn btn-ghost" type="button">Exit</button>
+        </div>
+      </div>
+
+      <div id="globalBanner" class="banner banner-info hidden"></div>
+
+      <!-- MULTI-PC FLEET SWITCHER -->
+      <div class="card" style="padding:10px 12px;">
+        <div class="card-head" style="margin-bottom:8px;">
+          <span class="card-title">Select Computer (Fleet)</span>
+          <span id="fleetSummaryEl" class="small muted">Loading...</span>
+        </div>
+        <div id="fleetStrip" class="fleet-strip"></div>
+      </div>
+
+      <!-- SELECTED PC HEADER -->
+      <div class="topbar">
+        <div class="brand">
+          <div id="selPcIcon" class="brand-icon">P1</div>
+          <div class="brand-text">
+            <div id="setupNameEl" class="brand-title">Select a PC</div>
+            <div class="brand-sub">
+              <span id="pcIdBadge">-</span> • <span id="heartbeatEl">Waiting...</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+          <span id="statusPill" class="pill pill-offline"><span class="dot"></span><span id="statusText">OFFLINE</span></span>
+          <span id="schemaBadge" class="pill pill-schema">Waiting Sync</span>
+        </div>
+      </div>
+
+      <!-- TAB 1: EXACT 1:1 PC MIRROR CONTROL -->
+      <section id="tabControl">
+        <!-- Live Monitor -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Live Monitor</span>
+            <span id="liveRunIdEl" class="small muted">Idle</span>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-tile"><div id="statSaved" class="stat-num" style="color:var(--emerald);">0</div><div class="stat-lbl">Saved</div></div>
+            <div class="stat-tile"><div id="statSkipped" class="stat-num" style="color:var(--amber);">0</div><div class="stat-lbl">Skipped</div></div>
+            <div class="stat-tile"><div id="statJobs" class="stat-num" style="color:var(--cyan);">0/0</div><div class="stat-lbl">Accounts</div></div>
+          </div>
+          <div class="prog-meta">
+            <span id="progMetaLeft">Idle • Ready</span>
+            <span id="progPct">0%</span>
+          </div>
+          <div class="prog-track"><div id="progFill" class="prog-fill"></div></div>
+          <div id="accountsLiveList" class="acc-list">
+            <div class="small muted" style="text-align:center;padding:6px 0;">এখন কোনো অটোমেশন চলছে না।</div>
+          </div>
+        </div>
+
+        <!-- Waiting for v1.8.2 schema warning (only shown if PC hasn't updated yet) -->
+        <div id="noMirrorSchemaCard" class="card hidden">
+          <div class="card-title" style="margin-bottom:6px;color:var(--amber);">PC Mirror Sync Required</div>
+          <div class="small muted">
+            এই পিসিতে এখনো নতুন <b>v1.8.2</b> এজেন্ট চালু হয়নি অথবা পিসিটি কখনো কানেক্ট হয়নি। পিসিতে আপডেট চালানোর সাথে সাথেই হুবহু কম্পিউটারের সব মডিউল, অ্যাকাউন্ট পিকার ও সেটিংস এখানে অটোমেটিক চলে আসবে।
+          </div>
+        </div>
+
+        <!-- 1:1 PC MIRROR PANEL (mirrors run_backbone.py) -->
+        <div id="pcMirrorRoot" class="hidden">
+          <!-- CORE BACKBONE CARD -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-title">Backbone Core Controls</span>
+                <div id="cmdStatusBadge" class="small muted" style="margin-top:2px;">Ready</div>
+              </div>
+              <button id="reloadPcDefaultsBtn" type="button" class="btn btn-ghost">Reload PC Defaults</button>
+            </div>
+
+            <div class="field">
+              <label for="activeModuleSel">Active Module</label>
+              <select id="activeModuleSel"></select>
+            </div>
+
+            <div class="field">
+              <label for="displayModeSel">Browser Display Mode</label>
+              <select id="displayModeSel"></select>
+            </div>
+
+            <div class="row-2">
+              <div class="field">
+                <label for="execModeSel">Queue Execution Mode</label>
+                <select id="execModeSel"></select>
+              </div>
+              <div class="field">
+                <label for="workersInp">Workers (1–10)</label>
+                <input id="workersInp" type="number" min="1" max="10" value="3" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="selPresetSel">Account Selection Pattern Preset</label>
+              <select id="selPresetSel"></select>
+              <div id="selPresetHint" class="hint-box"></div>
+            </div>
+
+            <div class="field">
+              <label for="accountRangeInp">Account Range (e.g. 1-10 | 1-30 !3,7 | ALL)</label>
+              <input id="accountRangeInp" type="text" placeholder="1-10" />
+              <div class="match-line">
+                <span id="rangeMatchStatus" style="color:var(--mint);">Matched 0/0</span>
+                <span id="overrideBadge" class="small hidden" style="color:var(--amber);font-weight:700;"></span>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button id="openPickerBtn" type="button" class="btn btn-primary btn-sm" style="flex:1;">📋 Pick Accounts...</button>
+              <button id="clearOverridesBtn" type="button" class="btn btn-ghost btn-sm hidden">Clear Overrides</button>
+            </div>
+          </div>
+
+          <!-- DYNAMIC MODULE SETTINGS CARD (Changes 100% when Active Module changes!) -->
+          <div class="card">
+            <div class="card-head">
+              <span id="modSettingsTitle" class="card-title">Module Settings</span>
+              <span id="modFieldCount" class="small muted">0 controls</span>
+            </div>
+            <div id="moduleSettingsBody"></div>
+          </div>
+
+          <!-- ACCORDION 1: ACCOUNTS & FOLDERS -->
+          <div class="accordion collapsed" id="accFoldersBox">
+            <button type="button" class="acc-trigger" data-acc="accFoldersBox">
+              <span id="accFoldersTitle" style="color:var(--mint);">📁 Accounts & Folders</span>
+              <span class="acc-chev">▼</span>
+            </button>
+            <div class="acc-body">
+              <div style="display:flex;justify-content:flex-end;margin-bottom:9px;">
+                <button id="syncPcConfigBtn" type="button" class="btn btn-ghost btn-sm">🔄 Sync PC Configs Now</button>
+              </div>
+              <div class="field">
+                <label for="profilesDirInp">Profiles Root Folder (PC Path)</label>
+                <input id="profilesDirInp" type="text" />
+              </div>
+              <div class="field">
+                <label for="outputDirInp">Output Root Folder (PC Path)</label>
+                <input id="outputDirInp" type="text" />
+              </div>
+              <div class="field">
+                <label for="chromePathInp">Chrome Executable Path</label>
+                <input id="chromePathInp" type="text" />
+              </div>
+              <div class="field">
+                <label for="accountsCapInp">Safety Accounts Cap (0 = No Cap)</label>
+                <input id="accountsCapInp" type="number" min="0" max="1000" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- ACCORDION 2: ADVANCED ENGINE SETTINGS (Exact mirror of run_backbone.py) -->
+          <div class="accordion collapsed" id="accAdvBox">
+            <button type="button" class="acc-trigger" data-acc="accAdvBox">
+              <span style="color:var(--amber);">⚙️ Advanced Engine Settings</span>
+              <span class="acc-chev">▼</span>
+            </button>
+            <div class="acc-body">
+              <div class="field">
+                <label for="launchModeSel">Browser Launch Engine</label>
+                <select id="launchModeSel"></select>
+              </div>
+
+              <label class="toggle-row">
+                <span>Start Chrome Full Screen (Maximized) in Headed Mode</span>
+                <input id="startMaxChk" type="checkbox" />
+              </label>
+
+              <div class="row-3">
+                <div class="field">
+                  <label for="viewportSel">Viewport</label>
+                  <select id="viewportSel"></select>
+                </div>
+                <div class="field">
+                  <label for="cacheMbInp">Cache (MB)</label>
+                  <input id="cacheMbInp" type="number" min="10" max="500" value="50" />
+                </div>
+                <div class="field">
+                  <label for="staggerInp">Stagger (s)</label>
+                  <input id="staggerInp" type="number" min="0" max="30" value="8" />
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="waveSizeInp">Wave Size (Acc / Wave)</label>
+                  <input id="waveSizeInp" type="number" min="1" max="50" value="10" />
+                </div>
+                <div class="field">
+                  <label for="waveBreakInp">Wave Cool-Down (sec)</label>
+                  <input id="waveBreakInp" type="number" min="0" max="120" value="10" />
+                </div>
+              </div>
+
+              <label class="toggle-row">
+                <span>Enable Live Visual Color Highlighter (Headed Mode)</span>
+                <input id="highlighterChk" type="checkbox" />
+              </label>
+
+              <label class="toggle-row">
+                <span>Hide navigator.webdriver (--disable-blink-features=AutomationControlled)</span>
+                <input id="hideWebdriverChk" type="checkbox" />
+              </label>
+
+              <label class="toggle-row">
+                <span>Auto-Clean Safe Profile Cache After Each Worker Exits</span>
+                <input id="cleanCacheChk" type="checkbox" />
+              </label>
+
+              <label class="toggle-row">
+                <span>Preserve Service Worker & Code Cache During Cleanup</span>
+                <input id="preserveSwChk" type="checkbox" />
+              </label>
+            </div>
+          </div>
+
+          <!-- FOOTER ACTIONS (Exact mirror of run_backbone.py) -->
+          <div class="card">
+            <label id="shutdownRowEl" class="toggle-row shutdown-row">
+              <span>Auto-Shutdown PC when ALL accounts finish (Always OFF on launch)</span>
+              <input id="shutdownChk" type="checkbox" />
+            </label>
+
+            <div class="row-2" style="margin-top:10px;">
+              <button id="saveDefaultBtn" type="button" class="btn btn-amber">💾 Save as Default</button>
+              <button id="startRunBtn" type="button" class="btn btn-emerald">▶ START</button>
+            </div>
+            <div style="margin-top:8px;">
+              <button id="stopRunBtn" type="button" class="btn btn-danger">⏹ STOP SAFELY</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIVE TERMINAL -->
+      <section id="tabTerminal" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Live PC Terminal (<span id="termPcTag">pc_1</span>)</span>
+            <div style="display:flex;gap:6px;">
+              <button id="autoScrollBtn" type="button" class="btn btn-ghost">Auto-Scroll: ON</button>
+              <button id="copyTermBtn" type="button" class="btn btn-ghost">Copy</button>
+            </div>
+          </div>
+          <div id="terminalBox" class="terminal-box">Waiting for live terminal lines from Firebase...</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HISTORY -->
+      <section id="tabHistory" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Run History (<span id="histPcTag">pc_1</span>)</span>
+            <span id="histCountEl" class="small muted">0 runs</span>
+          </div>
+          <div id="historyList">
+            <div class="small muted" style="text-align:center;padding:18px 0;">এখনো কোনো হিস্ট্রি জমা হয়নি।</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- VISUAL ACCOUNT PICKER MODAL (Exact mirror of run_backbone.py) -->
+  <div id="pickerModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <div id="pickerTitle" style="font-weight:800;font-size:14px;color:var(--cyan);">Visual Account Picker</div>
+          <div id="pickerSummary" class="small" style="color:var(--mint);">0 selected</div>
+        </div>
+        <button id="closePickerX" type="button" class="btn btn-ghost">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+          <button id="pickerCheckAll" type="button" class="btn btn-ghost btn-sm">Check All</button>
+          <button id="pickerUncheckAll" type="button" class="btn btn-ghost btn-sm">Uncheck All</button>
+          <button id="pickerClearVals" type="button" class="btn btn-ghost btn-sm hidden">Clear Values</button>
+        </div>
+
+        <div id="pickerQuickPasteWrap" class="field hidden" style="margin-bottom:11px;">
+          <label id="pickerQuickPasteLbl">Quick Paste (e.g. 1:161, 2:162 or 161, 162)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="pickerQuickPasteInp" type="text" placeholder="1:161, 2:162 বা 161, 162, 163" />
+            <button id="pickerQuickPasteBtn" type="button" class="btn btn-primary btn-sm" style="width:auto;">Load</button>
+          </div>
+        </div>
+
+        <div id="pickerBlocksHost"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="pickerCancelBtn" type="button" class="btn btn-ghost" style="width:100%;">Cancel</button>
+        <button id="pickerApplyBtn" type="button" class="btn btn-emerald">Apply Selection</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRE-RUN ROUTE PREVIEW MODAL (Exact mirror of run_backbone.py) -->
+  <div id="previewModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <div style="font-weight:800;font-size:14px;color:var(--cyan);">Pre-Run Route Preview</div>
+          <div id="previewSub" class="small muted">Confirm exact launch plan</div>
+        </div>
+        <button id="closePreviewX" type="button" class="btn btn-ghost">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="previewMeta" class="banner banner-info" style="margin-bottom:10px;"></div>
+        <div id="previewList" class="preview-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="previewCancelBtn" type="button" class="btn btn-ghost" style="width:100%;">Cancel</button>
+        <button id="previewConfirmBtn" type="button" class="btn btn-emerald">✅ CONFIRM & START</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav id="bottomNav" class="bottom-nav hidden">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="tabControl"><span>🎛️</span><span>Control</span></button>
+      <button type="button" class="nav-btn" data-tab="tabTerminal"><span>📜</span><span>Terminal</span></button>
+      <button type="button" class="nav-btn" data-tab="tabHistory"><span>📈</span><span>History</span></button>
+    </div>
+  </nav>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut,
+      setPersistence,
+      browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getDatabase,
+      ref,
+      onValue,
+      set,
+      off
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    // Telegram WebApp init
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        if (tg.setHeaderColor) tg.setHeaderColor("#0b1120");
+        if (tg.setBackgroundColor) tg.setBackgroundColor("#0b1120");
+      } catch (e) {}
+    }
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0DB6FQ7yYTKrVHmMC1Ayzfel5kWxeByE",
+      authDomain: "trial-e21a8.firebaseapp.com",
+      databaseURL: "https://trial-e21a8-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "trial-e21a8",
+      storageBucket: "trial-e21a8.firebasestorage.app",
+      messagingSenderId: "889234257809",
+      appId: "1:889234257809:web:91175748765beb80880c30",
+      measurementId: "G-VSKW5HMYXE"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // DOM Shortcuts
+    const $ = (id) => document.getElementById(id);
+    const loginView = $("loginView");
+    const mainView = $("mainView");
+    const bottomNav = $("bottomNav");
+    const loginForm = $("loginForm");
+    const loginError = $("loginError");
+    const loginBtn = $("loginBtn");
+    const globalBanner = $("globalBanner");
+    const fleetStrip = $("fleetStrip");
+    const fleetSummaryEl = $("fleetSummaryEl");
+
+    // Selected PC & State
+    let fleetData = {};
+    let manualPcIds = JSON.parse(localStorage.getItem("bb_manual_pcs") || '["pc_1","pc_2","pc_3"]');
+    let selectedPcId = localStorage.getItem("bb_selected_pc") || "pc_1";
+    let pcStates = {}; // { pcId: { syncedSig, engine, moduleValuesByMod, paths, perAccountOverrides } }
+    let autoScroll = true;
+    let lastTerminalRaw = "";
+    let fleetRef = null;
+    let pendingStartPayload = null;
+
+    function showBanner(msg, type = "info") {
+      if (!msg) { globalBanner.classList.add("hidden"); return; }
+      globalBanner.textContent = msg;
+      globalBanner.className = `banner banner-${type}`;
+      globalBanner.classList.remove("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getAllPcIds() {
+      return Array.from(new Set([...manualPcIds, ...Object.keys(fleetData || {})]))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
+
+    function getMirrorSchema(pcId) {
+      const node = fleetData[pcId];
+      if (node && node.gui_schema && node.gui_schema.schema_format === "pc_mirror_v3") {
+        return node.gui_schema;
+      }
+      return null;
+    }
+
+    // ------------------------------------------------------------------
+    // Exact JS Port of core/account_router.py (Range Parser & Compact Builder)
+    // ------------------------------------------------------------------
+    function parseTokenSet(tokensStr, accounts) {
+      const total = accounts.length;
+      const positions = new Set();
+      if (!total) return positions;
+      const idToPos = {};
+      accounts.forEach((a) => { idToPos[String(a.id).toLowerCase()] = Number(a.pos); });
+
+      const norm = String(tokensStr || "").trim().replace(/\s*-\s*/g, "-");
+      if (!norm) return positions;
+      const parts = norm.split(/[,\s;]+/).filter(Boolean);
+
+      for (const part of parts) {
+        const low = part.toLowerCase();
+        if (low === "all" || low === "*") {
+          for (let i = 1; i <= total; i++) positions.add(i);
+          continue;
+        }
+        if (idToPos[low] !== undefined) {
+          positions.add(idToPos[low]);
+          continue;
+        }
+        if (part.includes("-")) {
+          const [lS, rS] = part.split("-", 2);
+          let lP = idToPos[lS.trim().toLowerCase()] ?? parseInt(lS.trim(), 10);
+          let rP = idToPos[rS.trim().toLowerCase()] ?? parseInt(rS.trim(), 10);
+          if (Number.isNaN(lP) || Number.isNaN(rP)) throw new Error(`Invalid range '${part}'`);
+          if (lP > rP) [lP, rP] = [rP, lP];
+          for (let i = Math.max(1, lP); i <= Math.min(total, rP); i++) positions.add(i);
+          continue;
+        }
+        const n = parseInt(part, 10);
+        if (Number.isNaN(n)) throw new Error(`Invalid selector '${part}'`);
+        if (n >= 1 && n <= total) positions.add(n);
+      }
+      return positions;
+    }
+
+    function parseAccountRangeExpr(expr, accounts, enabledOnly = true) {
+      const total = accounts.length;
+      if (!total) return { selected: [], positions: [], excluded: [], disabledSkipped: 0, summary: "0 accounts" };
+      const raw = String(expr || "").trim();
+      let inc, exc;
+      if (!raw || raw.toLowerCase() === "all" || raw === "*") {
+        inc = new Set(accounts.map((a) => Number(a.pos)));
+        exc = new Set();
+      } else if (raw.includes("!")) {
+        const idx = raw.indexOf("!");
+        const incPart = raw.slice(0, idx).trim();
+        const excPart = raw.slice(idx + 1).replace(/!/g, " ").trim();
+        inc = incPart ? parseTokenSet(incPart, accounts) : new Set(accounts.map((a) => Number(a.pos)));
+        exc = parseTokenSet(excPart, accounts);
+      } else {
+        inc = parseTokenSet(raw, accounts);
+        exc = new Set();
+      }
+
+      const finalPos = Array.from(inc).filter((p) => !exc.has(p)).sort((a, b) => a - b);
+      const selected = [];
+      const activePos = [];
+      let disabledSkipped = 0;
+
+      for (const p of finalPos) {
+        const acc = accounts[p - 1];
+        if (!acc) continue;
+        if (enabledOnly && !acc.enabled) { disabledSkipped++; continue; }
+        selected.push(acc);
+        activePos.push(p);
+      }
+
+      const excTxt = exc.size ? ` | Excl: ${exc.size}` : "";
+      const disTxt = disabledSkipped ? ` | Dis: ${disabledSkipped}` : "";
+      return {
+        selected,
+        positions: activePos,
+        excluded: Array.from(exc).sort((a, b) => a - b),
+        disabledSkipped,
+        summary: `Matched ${selected.length}/${total} account(s)${excTxt}${disTxt}`
+      };
+    }
+
+    function buildCompactRange(selectedPositions, totalAccounts) {
+      const pos = Array.from(new Set(selectedPositions.filter((p) => p >= 1 && p <= totalAccounts))).sort((a, b) => a - b);
+      if (!pos.length) return "";
+      if (pos.length === totalAccounts) return "ALL";
+      const lo = pos[0], hi = pos[pos.length - 1];
+      const span = hi - lo + 1;
+      const posSet = new Set(pos);
+      const missing = [];
+      for (let p = lo; p <= hi; p++) if (!posSet.has(p)) missing.push(p);
+      if (span >= 6 && missing.length >= 1 && missing.length <= 8 && missing.length < pos.length) {
+        return `${lo}-${hi} !${missing.join(",")}`;
+      }
+      const ranges = [];
+      let s = pos[0], prev = pos[0];
+      for (let i = 1; i < pos.length; i++) {
+        if (pos[i] === prev + 1) prev = pos[i];
+        else {
+          ranges.push(prev > s ? `${s}-${prev}` : `${s}`);
+          s = prev = pos[i];
+        }
+      }
+      ranges.push(prev > s ? `${s}-${prev}` : `${s}`);
+      return ranges.join(", ");
+    }
+
+    function computeBlockSeriesPreview(selectedAccounts, startExpr, overrides) {
+      const ov = overrides || {};
+      const startNums = String(startExpr || "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => parseInt(s, 10)).filter((n) => !Number.isNaN(n));
+      const enriched = selectedAccounts.map((acc) => {
+        const gpos = Number(acc.pos);
+        return { acc, bIdx: Math.floor((gpos - 1) / 10), slot: ((gpos - 1) % 10) + 1 };
+      });
+      const distinctBlocks = Array.from(new Set(enriched.map((x) => x.bIdx))).sort((a, b) => a - b);
+      const rankMap = {};
+      distinctBlocks.forEach((b, r) => { rankMap[b] = r; });
+
+      const rules = {};
+      if (startNums.length === 1) {
+        const base = startNums[0];
+        const minS = ((base - 1) % 10) + 1;
+        const floor = base - (minS - 1);
+        distinctBlocks.forEach((b) => {
+          const r = rankMap[b];
+          rules[b] = r === 0 ? [floor, minS] : [floor + r * 10, 1];
+        });
+      } else if (startNums.length > 1) {
+        distinctBlocks.forEach((b) => {
+          const r = rankMap[b];
+          if (r < startNums.length) {
+            const n = startNums[r];
+            const minS = ((n - 1) % 10) + 1;
+            rules[b] = [n - (minS - 1), minS];
+          } else {
+            const last = startNums[startNums.length - 1];
+            const lMin = ((last - 1) % 10) + 1;
+            rules[b] = [last - (lMin - 1) + (r - (startNums.length - 1)) * 10, 1];
+          }
+        });
+      }
+
+      const out = [];
+      for (const item of enriched) {
+        const aid = item.acc.id;
+        if (ov[aid] !== undefined && String(ov[aid]).trim() !== "") {
+          out.push({ acc: item.acc, scriptNum: parseInt(ov[aid], 10) });
+        } else if (rules[item.bIdx]) {
+          const [fl, minS] = rules[item.bIdx];
+          if (item.slot >= minS) out.push({ acc: item.acc, scriptNum: fl + (item.slot - 1) });
+        }
+      }
+      return out;
+    }
+
+    // ------------------------------------------------------------------
+    // PC State Initialization from Live Synced PC Schema
+    // ------------------------------------------------------------------
+    function ensurePcState(pcId, schema, forceReset = false) {
+      const sig = `${schema.schema_version}::${schema.synced_at || ""}`;
+      if (!forceReset && pcStates[pcId] && pcStates[pcId].syncedSig === sig) {
+        return pcStates[pcId];
+      }
+
+      const prev = (!forceReset && pcStates[pcId]) ? pcStates[pcId] : null;
+      const eng = Object.assign({}, schema.engine_defaults || {});
+      const modVals = {};
+      for (const mName of (schema.registered_modules || [])) {
+        const mDef = (schema.modules && schema.modules[mName] && schema.modules[mName].defaults) || {};
+        modVals[mName] = Object.assign({}, mDef);
+      }
+
+      // Preserve active user edits across minor heartbeat updates unless explicitly reset
+      if (prev && !forceReset) {
+        Object.assign(eng, prev.engine);
+        for (const mName of Object.keys(modVals)) {
+          if (prev.moduleValuesByMod[mName]) {
+            Object.assign(modVals[mName], prev.moduleValuesByMod[mName]);
+          }
+        }
+      }
+
+      pcStates[pcId] = {
+        syncedSig: sig,
+        engine: eng,
+        moduleValuesByMod: modVals,
+        paths: prev && !forceReset ? Object.assign({}, schema.paths || {}, prev.paths) : Object.assign({}, schema.paths || {}),
+        perAccountOverrides: prev && !forceReset ? Object.assign({}, prev.perAccountOverrides) : {}
+      };
+      return pcStates[pcId];
+    }
+
+    // ------------------------------------------------------------------
+    // Fleet Status & Rendering
+    // ------------------------------------------------------------------
+    function computePcStatus(pcId, node) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const agent = (node && node.agent) || {};
+      const live = (node && node.live) || {};
+      const schema = (node && node.gui_schema) || null;
+      const hbTs = Number(agent.heartbeat_ts || 0);
+      const liveTs = Number(live.updated_ts || 0);
+      const latestTs = Math.max(hbTs, liveTs);
+      const isFresh = latestTs > 0 && (nowSec - latestTs) < 420;
+      const isRunning = Boolean(live.active) && (liveTs === 0 || (nowSec - liveTs) < 600);
+      const isOnline = Boolean(agent.online && isFresh);
+      const tot = Number(live.total_jobs || 0);
+      const done = Number(live.completed_jobs || 0);
+      const pct = tot > 0 ? Math.min(100, Math.round((done / tot) * 100)) : 0;
+
+      const displayName = live.setup_name || agent.setup_name || (schema && schema.pc_name) || `PC (${pcId})`;
+      let state = "OFFLINE";
+      if (isRunning) state = live.stop_requested ? "STOPPING" : "RUNNING";
+      else if (isOnline) state = "ONLINE";
+
+      return {
+        pcId, displayName, state, isRunning, isOnline, pct,
+        isMirrorV3: Boolean(schema && schema.schema_format === "pc_mirror_v3"),
+        schemaVer: schema && schema.schema_version ? String(schema.schema_version) : null,
+        lastBeatText: isRunning
+          ? `Live ${(live.updated_at || "").slice(11) || "now"}`
+          : isOnline
+            ? `Beat ${(agent.last_heartbeat || "").slice(11) || "ready"}`
+            : (agent.last_heartbeat ? `Last ${String(agent.last_heartbeat).slice(5, 16)}` : "PC Agent Off")
+      };
+    }
+
+    function renderFleetBar() {
+      const ids = getAllPcIds();
+      if (!ids.includes(selectedPcId) && ids.length) {
+        selectedPcId = ids[0];
+        localStorage.setItem("bb_selected_pc", selectedPcId);
+      }
+      let runC = 0, onC = 0, offC = 0;
+      fleetStrip.innerHTML = ids.map((pcId) => {
+        const st = computePcStatus(pcId, fleetData[pcId]);
+        if (st.state === "RUNNING" || st.state === "STOPPING") runC++;
+        else if (st.state === "ONLINE") onC++;
+        else offC++;
+        const pCls = (st.state === "RUNNING" || st.state === "STOPPING") ? "pill-running" : (st.state === "ONLINE" ? "pill-online" : "pill-offline");
+        const tag = st.isMirrorV3 ? `Mirror v${st.schemaVer}` : "Needs Update";
+        return `
+          <button type="button" class="pc-card ${pcId === selectedPcId ? "selected" : ""}" data-pc="${escapeHtml(pcId)}">
+            <div class="pc-card-top">
+              <span class="pc-card-id">${escapeHtml(pcId)}</span>
+              <span class="pill ${pCls}"><span class="dot"></span>${escapeHtml(st.state === "RUNNING" ? `RUN ${st.pct}%` : st.state)}</span>
+            </div>
+            <div class="pc-card-name">${escapeHtml(st.displayName)}</div>
+            <div class="pc-card-meta"><span>${escapeHtml(tag)}</span><span>${escapeHtml(st.lastBeatText)}</span></div>
+          </button>
+        `;
+      }).join("");
+      fleetSummaryEl.textContent = `${ids.length} PCs • ${runC} Run • ${onC} On • ${offC} Off`;
+    }
+
+    // ------------------------------------------------------------------
+    // Exact 1:1 PC Mirror Control Renderer
+    // ------------------------------------------------------------------
+    function fillSelect(el, options, currentVal) {
+      el.innerHTML = (options || []).map((o) => {
+        const v = typeof o === "object" ? o.value : o;
+        const l = typeof o === "object" ? (o.label ?? o.value) : o;
+        return `<option value="${escapeHtml(v)}" ${String(v) === String(currentVal) ? "selected" : ""}>${escapeHtml(l)}</option>`;
+      }).join("");
+      if (currentVal !== undefined && options.length) el.value = String(currentVal);
+    }
+
+    function updateRangeMatchUI() {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) return;
+      const st = pcStates[selectedPcId];
+      const expr = $("accountRangeInp").value.trim();
+      st.engine.account_range = expr;
+      try {
+        const res = parseAccountRangeExpr(expr, schema.accounts || [], true);
+        $("rangeMatchStatus").style.color = res.selected.length ? "var(--mint)" : "var(--amber)";
+        $("rangeMatchStatus").textContent = res.summary;
+      } catch (err) {
+        $("rangeMatchStatus").style.color = "var(--rose)";
+        $("rangeMatchStatus").textContent = err.message;
+      }
+
+      const ovCount = Object.keys(st.perAccountOverrides || {}).length;
+      if (ovCount > 0) {
+        $("overrideBadge").textContent = `${ovCount} Custom Override(s)`;
+        $("overrideBadge").classList.remove("hidden");
+        $("clearOverridesBtn").classList.remove("hidden");
+      } else {
+        $("overrideBadge").classList.add("hidden");
+        $("clearOverridesBtn").classList.add("hidden");
+      }
+    }
+
+    function renderActiveModuleSettings() {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) return;
+      const st = pcStates[selectedPcId];
+      const activeMod = st.engine.active_module;
+      const modInfo = (schema.modules && schema.modules[activeMod]) || null;
+      const host = $("moduleSettingsBody");
+
+      if (!modInfo || !Array.isArray(modInfo.schema) || !modInfo.schema.length) {
+        $("modSettingsTitle").textContent = `Module Settings — ${activeMod || "None"}`;
+        $("modFieldCount").textContent = "0 controls";
+        host.innerHTML = `<div class="small muted">No custom settings required for this module.</div>`;
+        return;
+      }
+
+      $("modSettingsTitle").textContent = `Module Settings — ${activeMod}`;
+      $("modFieldCount").textContent = `${modInfo.schema.length} controls`;
+      const vals = st.moduleValuesByMod[activeMod] || (st.moduleValuesByMod[activeMod] = Object.assign({}, modInfo.defaults || {}));
+
+      // Mirror run_backbone.py layout: compact spinboxes/dropdowns in 2-col grid, then full-width text/checkbox controls
+      const compact = modInfo.schema.filter((f) => f.type === "spinbox" || f.type === "dropdown");
+      const fullWidth = modInfo.schema.filter((f) => f.type !== "spinbox" && f.type !== "dropdown");
+
+      let html = "";
+      for (let i = 0; i < compact.length; i += 2) {
+        const pair = compact.slice(i, i + 2);
+        const cls = pair.length === 2 ? "row-2" : "";
+        html += `<div class="${cls}">` + pair.map((f) => {
+          const v = vals[f.key] !== undefined ? vals[f.key] : f.default;
+          if (f.type === "dropdown") {
+            const opts = (f.options || []).map((o) => `<option value="${escapeHtml(o)}" ${String(v) === String(o) ? "selected" : ""}>${escapeHtml(o)}</option>`).join("");
+            return `<div class="field"><label>${escapeHtml(f.label)}</label><select data-mod-key="${escapeHtml(f.key)}">${opts}</select></div>`;
+          }
+          return `<div class="field"><label>${escapeHtml(f.label)}</label><input type="number" data-mod-key="${escapeHtml(f.key)}" min="${f.min ?? 0}" max="${f.max ?? 100000}" value="${escapeHtml(v)}" /></div>`;
+        }).join("") + `</div>`;
+      }
+
+      for (const f of fullWidth) {
+        const v = vals[f.key] !== undefined ? vals[f.key] : f.default;
+        if (f.type === "checkbox") {
+          html += `
+            <label class="toggle-row">
+              <span>${escapeHtml(f.label)}</span>
+              <input type="checkbox" data-mod-key="${escapeHtml(f.key)}" ${v ? "checked" : ""} />
+            </label>
+          `;
+        } else {
+          html += `
+            <div class="field">
+              <label>${escapeHtml(f.label)}</label>
+              <input type="text" data-mod-key="${escapeHtml(f.key)}" value="${escapeHtml(v ?? "")}" />
+            </div>
+          `;
+        }
+      }
+
+      host.innerHTML = html;
+    }
+
+    let lastRenderedMirrorKey = "";
+    function renderPcMirrorControls(force = false) {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) {
+        $("pcMirrorRoot").classList.add("hidden");
+        $("noMirrorSchemaCard").classList.remove("hidden");
+        $("schemaBadge").textContent = "Needs PC v1.8.2";
+        return;
+      }
+
+      $("noMirrorSchemaCard").classList.add("hidden");
+      $("pcMirrorRoot").classList.remove("hidden");
+      $("schemaBadge").textContent = `PC Mirror v${schema.schema_version}`;
+
+      const st = ensurePcState(selectedPcId, schema, force);
+      const renderKey = `${selectedPcId}::${st.syncedSig}`;
+      if (!force && renderKey === lastRenderedMirrorKey) return;
+      lastRenderedMirrorKey = renderKey;
+
+      const eng = st.engine;
+      const opts = schema.options || {};
+
+      fillSelect($("activeModuleSel"), schema.registered_modules || [], eng.active_module);
+      fillSelect($("displayModeSel"), opts.display_mode || [], eng.display_mode);
+      fillSelect($("execModeSel"), opts.execution_mode || [], eng.execution_mode);
+      $("workersInp").value = eng.max_workers ?? 3;
+
+      const presets = schema.selection_presets || [];
+      fillSelect(
+        $("selPresetSel"),
+        presets.map((p) => ({ value: p.key, label: p.label })),
+        eng.account_selection_preset || (presets[0] && presets[0].key) || ""
+      );
+      const curPreset = presets.find((p) => p.key === $("selPresetSel").value) || presets[0];
+      $("selPresetHint").textContent = curPreset ? curPreset.hint : "";
+
+      $("accountRangeInp").value = eng.account_range || "1-10";
+      updateRangeMatchUI();
+
+      // Dynamic Module Settings
+      renderActiveModuleSettings();
+
+      // Accordion 1: Accounts & Folders
+      $("accFoldersTitle").textContent = `📁 Accounts & Folders (${schema.accounts_enabled}/${schema.accounts_total} Enabled)`;
+      $("profilesDirInp").value = st.paths.profiles_root_dir || "";
+      $("outputDirInp").value = st.paths.output_root_dir || "";
+      $("chromePathInp").value = st.paths.chrome_path || "";
+      $("accountsCapInp").value = eng.accounts_cap ?? 0;
+
+      // Accordion 2: Advanced Engine Settings
+      fillSelect($("launchModeSel"), opts.browser_launch_mode || [], eng.browser_launch_mode);
+      $("startMaxChk").checked = Boolean(eng.start_maximized ?? true);
+      fillSelect($("viewportSel"), opts.viewport || ["1280x800", "1366x768", "1600x900", "1920x1080"], eng.viewport || "1920x1080");
+      $("cacheMbInp").value = eng.disk_cache_mb ?? 50;
+      $("staggerInp").value = eng.stagger_delay_sec ?? 8;
+      $("waveSizeInp").value = eng.wave_size ?? 10;
+      $("waveBreakInp").value = eng.wave_break_sec ?? 10;
+      $("highlighterChk").checked = Boolean(eng.enable_visual_highlighter);
+      $("hideWebdriverChk").checked = Boolean(eng.hide_webdriver_flag);
+      $("cleanCacheChk").checked = Boolean(eng.clean_cache_on_exit);
+      $("preserveSwChk").checked = Boolean(eng.preserve_session_caches);
+
+      // Auto-shutdown ALWAYS starts OFF for safety (exact run_backbone.py behavior)
+      $("shutdownChk").checked = false;
+      $("shutdownRowEl").classList.remove("active");
+    }
+
+    function renderSelectedPcLive() {
+      const node = fleetData[selectedPcId] || {};
+      const st = computePcStatus(selectedPcId, node);
+
+      $("selPcIcon").textContent = selectedPcId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "PC";
+      $("setupNameEl").textContent = st.displayName;
+      $("pcIdBadge").textContent = selectedPcId;
+      $("heartbeatEl").textContent = st.lastBeatText;
+      $("termPcTag").textContent = selectedPcId;
+      $("histPcTag").textContent = selectedPcId;
+
+      if (st.state === "RUNNING" || st.state === "STOPPING") {
+        $("statusPill").className = "pill pill-running";
+        $("statusText").textContent = st.state;
+      } else if (st.state === "ONLINE") {
+        $("statusPill").className = "pill pill-online";
+        $("statusText").textContent = "ONLINE";
+      } else {
+        $("statusPill").className = "pill pill-offline";
+        $("statusText").textContent = "OFFLINE";
+      }
+
+      const cmd = node.command;
+      if (!cmd) $("cmdStatusBadge").textContent = "Last Command: Ready";
+      else {
+        const who = cmd.requested_by ? ` by ${cmd.requested_by.split("@")[0]}` : "";
+        const note = cmd.note ? ` (${cmd.note})` : "";
+        $("cmdStatusBadge").textContent = `${cmd.action || "CMD"}: ${cmd.status || "IDLE"}${who}${note}`;
+      }
+
+      const live = node.live;
+      if (!live) {
+        $("liveRunIdEl").textContent = "No live data";
+        $("statSaved").textContent = "0";
+        $("statSkipped").textContent = "0";
+        $("statJobs").textContent = "0/0";
+        $("progMetaLeft").textContent = "Idle • Ready";
+        $("progPct").textContent = "0%";
+        $("progFill").style.width = "0%";
+        $("accountsLiveList").innerHTML = `<div class="small muted" style="text-align:center;padding:6px 0;">এখন কোনো অটোমেশন চলছে না।</div>`;
+        $("terminalBox").textContent = `Waiting for live terminal lines from ${selectedPcId}...`;
+        lastTerminalRaw = "";
+      } else {
+        const active = Boolean(live.active);
+        const tot = Number(live.total_jobs || 0);
+        const done = Number(live.completed_jobs || 0);
+        const pct = tot > 0 ? Math.min(100, Math.round((done / tot) * 100)) : 0;
+        $("liveRunIdEl").textContent = active ? (live.run_id || "Running") : "Idle";
+        $("statSaved").textContent = Number(live.saved_count || 0);
+        $("statSkipped").textContent = Number(live.skipped_count || 0);
+        $("statJobs").textContent = `${done}/${tot}`;
+        $("progMetaLeft").textContent = active
+          ? `${live.module_name || ""} • Range: ${live.account_range || "-"}`
+          : "Idle • Ready for next run";
+        $("progPct").textContent = `${pct}%`;
+        $("progFill").style.width = `${pct}%`;
+
+        const accs = live.accounts_live && typeof live.accounts_live === "object" ? Object.entries(live.accounts_live) : [];
+        $("accountsLiveList").innerHTML = accs.length
+          ? accs.map(([k, v]) => `<div class="acc-item"><span class="acc-name">${escapeHtml(k)}</span><span class="acc-stat">${escapeHtml(v)}</span></div>`).join("")
+          : `<div class="small muted" style="text-align:center;padding:6px 0;">${active ? "ওয়ার্কার চালু হচ্ছে..." : "এখন কোনো অটোমেশন চলছে না।"}</div>`;
+
+        const lines = Array.isArray(live.terminal_tail) ? live.terminal_tail : [];
+        if (lines.length) {
+          lastTerminalRaw = lines.join("\n");
+          $("terminalBox").innerHTML = lines.map((ln) => {
+            let cls = "";
+            if (ln.includes("[SAVED]")) cls = "term-line-saved";
+            else if (ln.includes("[ERROR]") || ln.includes("[FAILED]") || ln.includes("FAIL")) cls = "term-line-err";
+            else if (ln.includes("[WARN]") || ln.includes("[SENTINEL")) cls = "term-line-warn";
+            else if (ln.includes("[COMPLETED]") || ln.includes("FINISHED")) cls = "term-line-done";
+            return `<div class="${cls}">${escapeHtml(ln)}</div>`;
+          }).join("");
+          if (autoScroll) $("terminalBox").scrollTop = $("terminalBox").scrollHeight;
+        }
+      }
+
+      // History
+      const histObj = node.history;
+      if (!histObj || typeof histObj !== "object") {
+        $("histCountEl").textContent = "0 runs";
+        $("historyList").innerHTML = `<div class="small muted" style="text-align:center;padding:18px 0;">এখনো কোনো হিস্ট্রি জমা হয়নি।</div>`;
+      } else {
+        const items = Object.values(histObj).sort((a, b) =>
+          String(b.finished_at || b.run_id || "").localeCompare(String(a.finished_at || a.run_id || ""))
+        );
+        $("histCountEl").textContent = `${items.length} run(s)`;
+        $("historyList").innerHTML = items.slice(0, 30).map((r) => {
+          const sTxt = String(r.status || "DONE").toUpperCase();
+          const pCls = sTxt === "COMPLETED" ? "pill-online" : (sTxt === "STOPPED" ? "pill-warn" : "pill-offline");
+          const accs = Array.isArray(r.accounts) ? r.accounts : [];
+          const accHtml = accs.length
+            ? accs.map((a) => `<div>• <b>${escapeHtml(a.account_label || a.account_id)}</b> ${a.script_num ? `(S#${a.script_num})` : ""}: ${a.success ? "PASS" : "FAIL"} | Saved ${a.downloaded || 0}, Skip ${a.skipped || 0}${a.error_message ? ` — ${escapeHtml(a.error_message.slice(0, 75))}` : ""}</div>`).join("")
+            : "<div>No per-account detail.</div>";
+          return `
+            <div class="hist-item" onclick="this.classList.toggle('open')">
+              <div class="hist-top">
+                <span class="hist-date">${escapeHtml(r.finished_at || r.run_id)}</span>
+                <span class="pill ${pCls}">${escapeHtml(sTxt)}</span>
+              </div>
+              <div class="hist-meta">Run: ${escapeHtml(r.run_id || "-")} • Wall: ${r.wall_time_sec || 0}s ${r.cleanup_ran ? "• Cleanup Ran" : ""}</div>
+              <div class="hist-badges">
+                <span class="badge" style="color:var(--cyan);">PASS ${r.passed_accounts || 0}/${r.total_accounts || 0}</span>
+                <span class="badge" style="color:var(--emerald);">Saved ${r.total_downloaded || 0}</span>
+                <span class="badge" style="color:var(--amber);">Skip ${r.total_skipped || 0}</span>
+                <span class="badge" style="color:var(--rose);">Fail ${r.total_failed || 0}</span>
+              </div>
+              <div class="hist-accounts">${accHtml}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      renderPcMirrorControls(false);
+    }
+
+    function renderAll() {
+      renderFleetBar();
+      renderSelectedPcLive();
+    }
+
+    // ------------------------------------------------------------------
+    // Visual Account Picker Pop-up (1:1 Mirror of run_backbone.py)
+    // ------------------------------------------------------------------
+    function refreshPickerSummary() {
+      const chks = $("pickerBlocksHost").querySelectorAll('input[data-pick-pos]');
+      let cnt = 0;
+      chks.forEach((c) => { if (c.checked) cnt++; });
+      $("pickerSummary").textContent = `${cnt} / ${chks.length} account(s) selected`;
+    }
+
+    function openVisualPicker() {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) return;
+      const st = pcStates[selectedPcId];
+      const accounts = schema.accounts || [];
+      const activeMod = st.engine.active_module;
+      const modInfo = (schema.modules && schema.modules[activeMod]) || {};
+      const perSpec = modInfo.per_account_spec || null;
+
+      let checkedSet = new Set();
+      try {
+        const parsed = parseAccountRangeExpr(st.engine.account_range || "1-10", accounts, false);
+        parsed.positions.forEach((p) => checkedSet.add(p));
+      } catch (e) {}
+
+      $("pickerTitle").textContent = perSpec
+        ? `Visual Account Picker & ${perSpec.label} Matrix`
+        : "Visual Account Picker";
+
+      if (perSpec) {
+        $("pickerClearVals").classList.remove("hidden");
+        $("pickerQuickPasteWrap").classList.remove("hidden");
+        $("pickerQuickPasteLbl").textContent = `Quick Paste ${perSpec.label} (e.g. 1:161, 2:162 or 161, 162)`;
+      } else {
+        $("pickerClearVals").classList.add("hidden");
+        $("pickerQuickPasteWrap").classList.add("hidden");
+      }
+
+      const host = $("pickerBlocksHost");
+      host.innerHTML = "";
+
+      for (let start = 0; start < accounts.length; start += 10) {
+        const bIdx = Math.floor(start / 10) + 1;
+        const chunk = accounts.slice(start, start + 10);
+        const end = start + chunk.length;
+        const allChecked = chunk.every((a) => checkedSet.has(Number(a.pos)));
+
+        const qfHtml = perSpec ? `
+          <div style="display:flex;align-items:center;gap:5px;">
+            <input type="number" class="picker-num-inp" data-qf-block="${bIdx}" placeholder="${perSpec.default_start || 161}" />
+            <button type="button" class="btn btn-ghost btn-sm" data-qf-btn="${bIdx}">Fill ${escapeHtml(perSpec.label)}</button>
+          </div>
+        ` : "";
+
+        const rowsHtml = chunk.map((a) => {
+          const isChk = checkedSet.has(Number(a.pos));
+          const ovVal = (st.perAccountOverrides && st.perAccountOverrides[a.id] !== undefined) ? st.perAccountOverrides[a.id] : "";
+          const disTag = a.enabled ? "" : ` <span style="color:var(--rose);font-size:10.5px;">(OFF)</span>`;
+          const valInp = perSpec
+            ? `<input type="text" class="picker-num-inp" data-pick-val-id="${escapeHtml(a.id)}" data-pick-val-pos="${a.pos}" value="${escapeHtml(ovVal)}" placeholder="${escapeHtml(perSpec.label)}" />`
+            : "";
+          return `
+            <div class="picker-row">
+              <label class="picker-left">
+                <input type="checkbox" data-pick-pos="${a.pos}" data-pick-block="${bIdx}" ${isChk ? "checked" : ""} />
+                <span class="picker-label"><b>#${a.pos}</b> ${escapeHtml(a.label)}${disTag}</span>
+              </label>
+              ${valInp}
+            </div>
+          `;
+        }).join("");
+
+        host.insertAdjacentHTML("beforeend", `
+          <div class="picker-block">
+            <div class="picker-block-head">
+              <label style="display:flex;align-items:center;gap:7px;font-weight:700;color:var(--cyan);cursor:pointer;">
+                <input type="checkbox" data-block-toggle="${bIdx}" ${allChecked ? "checked" : ""} style="width:17px;height:17px;accent-color:var(--cyan);" />
+                <span>Block ${bIdx} (#${start + 1}–#${end})</span>
+              </label>
+              ${qfHtml}
+            </div>
+            ${rowsHtml}
+          </div>
+        `);
+      }
+
+      refreshPickerSummary();
+      $("pickerModal").classList.remove("hidden");
+    }
+
+    $("pickerBlocksHost").addEventListener("change", (e) => {
+      const blk = e.target.closest("[data-block-toggle]");
+      if (blk) {
+        const b = blk.dataset.blockToggle;
+        $("pickerBlocksHost").querySelectorAll(`input[data-pick-block="${b}"]`).forEach((c) => { c.checked = blk.checked; });
+        refreshPickerSummary();
+        return;
+      }
+      if (e.target.matches("[data-pick-pos]")) refreshPickerSummary();
+    });
+
+    $("pickerBlocksHost").addEventListener("click", (e) => {
+      const qfBtn = e.target.closest("[data-qf-btn]");
+      if (!qfBtn) return;
+      const b = qfBtn.dataset.qfBtn;
+      const startInp = $("pickerBlocksHost").querySelector(`input[data-qf-block="${b}"]`);
+      const startVal = parseInt(startInp.value.trim(), 10);
+      if (Number.isNaN(startVal)) return alert("শুরুর সংখ্যা লিখুন (যেমন 161)");
+      const blockChks = Array.from($("pickerBlocksHost").querySelectorAll(`input[data-pick-block="${b}"]`));
+      blockChks.forEach((chk, idx) => {
+        const pos = chk.dataset.pickPos;
+        const valInp = $("pickerBlocksHost").querySelector(`input[data-pick-val-pos="${pos}"]`);
+        if (valInp && chk.checked) valInp.value = String(startVal + idx);
+      });
+    });
+
+    $("pickerCheckAll").addEventListener("click", () => {
+      $("pickerBlocksHost").querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = true; });
+      refreshPickerSummary();
+    });
+    $("pickerUncheckAll").addEventListener("click", () => {
+      $("pickerBlocksHost").querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = false; });
+      refreshPickerSummary();
+    });
+    $("pickerClearVals").addEventListener("click", () => {
+      $("pickerBlocksHost").querySelectorAll('input[data-pick-val-id]').forEach((i) => { i.value = ""; });
+    });
+
+    $("pickerQuickPasteBtn").addEventListener("click", () => {
+      const raw = $("pickerQuickPasteInp").value.trim();
+      if (!raw) return;
+      const tokens = raw.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+      let seqIdx = 0;
+      const allValInps = Array.from($("pickerBlocksHost").querySelectorAll('input[data-pick-val-pos]'));
+      for (const tok of tokens) {
+        if (tok.includes(":")) {
+          const [pS, vS] = tok.split(":", 2);
+          const pos = parseInt(pS.trim(), 10);
+          const valInp = $("pickerBlocksHost").querySelector(`input[data-pick-val-pos="${pos}"]`);
+          const chk = $("pickerBlocksHost").querySelector(`input[data-pick-pos="${pos}"]`);
+          if (valInp) valInp.value = vS.trim();
+          if (chk) chk.checked = true;
+        } else if (seqIdx < allValInps.length) {
+          allValInps[seqIdx].value = tok;
+          const pos = allValInps[seqIdx].dataset.pickValPos;
+          const chk = $("pickerBlocksHost").querySelector(`input[data-pick-pos="${pos}"]`);
+          if (chk) chk.checked = true;
+          seqIdx++;
+        }
+      }
+      refreshPickerSummary();
+    });
+
+    function closePicker() { $("pickerModal").classList.add("hidden"); }
+    $("closePickerX").addEventListener("click", closePicker);
+    $("pickerCancelBtn").addEventListener("click", closePicker);
+
+    $("pickerApplyBtn").addEventListener("click", () => {
+      const schema = getMirrorSchema(selectedPcId);
+      const st = pcStates[selectedPcId];
+      const selectedPos = [];
+      $("pickerBlocksHost").querySelectorAll("input[data-pick-pos]").forEach((c) => {
+        if (c.checked) selectedPos.push(Number(c.dataset.pickPos));
+      });
+      const newOv = {};
+      $("pickerBlocksHost").querySelectorAll("input[data-pick-val-id]").forEach((inp) => {
+        const v = inp.value.trim();
+        if (v !== "") newOv[inp.dataset.pickValId] = v;
+      });
+
+      const compact = buildCompactRange(selectedPos, (schema.accounts || []).length);
+      st.engine.account_range = compact;
+      st.perAccountOverrides = newOv;
+      $("accountRangeInp").value = compact;
+      updateRangeMatchUI();
+      closePicker();
+    });
+
+    // ------------------------------------------------------------------
+    // Collect Current Form Values & Send Commands to Firebase
+    // ------------------------------------------------------------------
+    function collectCurrentEngineSettings() {
+      const st = pcStates[selectedPcId];
+      return {
+        active_module: $("activeModuleSel").value,
+        display_mode: $("displayModeSel").value,
+        execution_mode: $("execModeSel").value,
+        max_workers: Math.max(1, Math.min(10, parseInt($("workersInp").value || "1", 10))),
+        account_selection_preset: $("selPresetSel").value,
+        account_range: $("accountRangeInp").value.trim() || "1-10",
+        accounts_cap: Math.max(0, parseInt($("accountsCapInp").value || "0", 10)),
+        browser_launch_mode: $("launchModeSel").value,
+        start_maximized: $("startMaxChk").checked,
+        viewport: $("viewportSel").value,
+        disk_cache_mb: Math.max(10, Math.min(500, parseInt($("cacheMbInp").value || "50", 10))),
+        stagger_delay_sec: Math.max(0, Math.min(30, parseInt($("staggerInp").value || "8", 10))),
+        wave_size: Math.max(1, Math.min(50, parseInt($("waveSizeInp").value || "10", 10))),
+        wave_break_sec: Math.max(0, Math.min(120, parseInt($("waveBreakInp").value || "10", 10))),
+        enable_visual_highlighter: $("highlighterChk").checked,
+        hide_webdriver_flag: $("hideWebdriverChk").checked,
+        clean_cache_on_exit: $("cleanCacheChk").checked,
+        preserve_session_caches: $("preserveSwChk").checked,
+      };
+    }
+
+    function collectCurrentModuleSettings() {
+      const schema = getMirrorSchema(selectedPcId);
+      const activeMod = $("activeModuleSel").value;
+      const modInfo = (schema && schema.modules && schema.modules[activeMod]) || { schema: [] };
+      const out = {};
+      for (const f of (modInfo.schema || [])) {
+        const el = $("moduleSettingsBody").querySelector(`[data-mod-key="${CSS.escape(f.key)}"]`);
+        if (!el) continue;
+        if (f.type === "checkbox") out[f.key] = el.checked;
+        else if (f.type === "spinbox") out[f.key] = parseInt(el.value || "0", 10);
+        else out[f.key] = el.value;
+      }
+      return out;
+    }
+
+    function collectCurrentPaths() {
+      return {
+        profiles_root_dir: $("profilesDirInp").value.trim(),
+        output_root_dir: $("outputDirInp").value.trim(),
+        chrome_path: $("chromePathInp").value.trim(),
+      };
+    }
+
+    async function writeFirebaseCommand(payload, okMessage) {
+      const user = auth.currentUser;
+      if (!user) return;
+      payload.status = "PENDING";
+      payload.pc_id = selectedPcId;
+      payload.requested_at = new Date().toISOString();
+      payload.requested_ts = Math.floor(Date.now() / 1000);
+      payload.requested_by = user.email || user.uid;
+      try {
+        await set(ref(db, `backbone/${selectedPcId}/command`), payload);
+        showBanner(okMessage, "ok");
+      } catch (err) {
+        showBanner(`কমান্ড পাঠানো যায়নি: ${err.message || err}`, "err");
+      }
+    }
+
+    // Open Pre-Run Route Preview Modal (Exact mirror of run_backbone.py)
+    $("startRunBtn").addEventListener("click", () => {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) return;
+      const eng = collectCurrentEngineSettings();
+      const mod = collectCurrentModuleSettings();
+      const paths = collectCurrentPaths();
+      const st = pcStates[selectedPcId];
+      const activeMod = eng.active_module;
+      const modInfo = (schema.modules && schema.modules[activeMod]) || {};
+
+      let parsed;
+      try {
+        parsed = parseAccountRangeExpr(eng.account_range, schema.accounts || [], true);
+      } catch (err) {
+        return showBanner(err.message, "err");
+      }
+      if (!parsed.selected.length) return showBanner("Account Range-এ কোনো enabled অ্যাকাউন্ট মেলেনি!", "err");
+
+      let accountsToRun = parsed.selected;
+      if (eng.accounts_cap > 0) accountsToRun = accountsToRun.slice(0, eng.accounts_cap);
+
+      let previewRows = [];
+      if (modInfo.per_account_spec && mod.auto_series !== false) {
+        const mapped = computeBlockSeriesPreview(accountsToRun, mod.main_script_number || "", st.perAccountOverrides);
+        previewRows = mapped.map((m, i) => `${String(i + 1).padStart(2, "0")}. ${m.acc.label}  ->  ${modInfo.per_account_spec.label} ${m.scriptNum}`);
+      } else {
+        previewRows = accountsToRun.map((a, i) => {
+          const ov = st.perAccountOverrides && st.perAccountOverrides[a.id];
+          return `${String(i + 1).padStart(2, "0")}. ${a.label}${ov ? ` -> ${ov}` : ""}`;
+        });
+      }
+
+      const pcStatus = computePcStatus(selectedPcId, fleetData[selectedPcId]);
+      const warnLine = pcStatus.isRunning
+        ? "⚠️ এই পিসিতে ইতিমধ্যেই একটি রান চলছে!\n"
+        : (!pcStatus.isOnline ? "⚠️ পিসি এখন OFFLINE দেখাচ্ছে।\n" : "");
+
+      $("previewSub").textContent = `${selectedPcId} • ${previewRows.length} job(s)`;
+      $("previewMeta").innerHTML = escapeHtml(
+        `${warnLine}Module: ${activeMod} | Workers: ${eng.max_workers} | Mode: ${eng.execution_mode}\n` +
+        `Engine: ${eng.browser_launch_mode}\nOutput: ${paths.output_root_dir || "-"} | Auto-Shutdown: ${$("shutdownChk").checked ? "ON" : "OFF"}`
+      ).replace(/\n/g, "<br/>");
+      $("previewList").innerHTML = previewRows.map((ln) => `<div>${escapeHtml(ln)}</div>`).join("") || "<div>No jobs previewed.</div>";
+
+      pendingStartPayload = {
+        action: "START",
+        module_name: activeMod,
+        account_range: eng.account_range,
+        auto_shutdown: $("shutdownChk").checked,
+        engine_settings: eng,
+        module_settings: mod,
+        per_account_overrides: st.perAccountOverrides || {},
+        paths_overrides: paths
+      };
+      $("previewModal").classList.remove("hidden");
+    });
+
+    function closePreview() { $("previewModal").classList.add("hidden"); }
+    $("closePreviewX").addEventListener("click", closePreview);
+    $("previewCancelBtn").addEventListener("click", closePreview);
+    $("previewConfirmBtn").addEventListener("click", async () => {
+      if (!pendingStartPayload) return;
+      const p = pendingStartPayload;
+      pendingStartPayload = null;
+      closePreview();
+      await writeFirebaseCommand(p, `✅ [${selectedPcId}] START কমান্ড পাঠানো হয়েছে (${p.module_name})!`);
+    });
+
+    $("stopRunBtn").addEventListener("click", async () => {
+      if (!confirm(`[${selectedPcId}]-এর চলমান অটোমেশন নিরাপদে বন্ধ করবেন?`)) return;
+      await writeFirebaseCommand({ action: "STOP" }, `🛑 [${selectedPcId}] STOP কমান্ড পাঠানো হয়েছে!`);
+    });
+
+    $("saveDefaultBtn").addEventListener("click", async () => {
+      if (!confirm(`এই সেটিংসগুলো [${selectedPcId}]-এর DEFAULT_SETTINGS.json ফাইলে স্থায়ীভাবে সেভ করবেন?`)) return;
+      const eng = collectCurrentEngineSettings();
+      const mod = collectCurrentModuleSettings();
+      await writeFirebaseCommand(
+        { action: "SAVE_DEFAULTS", module_name: eng.active_module, engine_settings: eng, module_settings: mod },
+        `💾 [${selectedPcId}] Save as Default কমান্ড পাঠানো হয়েছে!`
+      );
+    });
+
+    $("syncPcConfigBtn").addEventListener("click", async () => {
+      await writeFirebaseCommand({ action: "REFRESH_SCHEMA" }, `🔄 [${selectedPcId}] PC Config Sync রিকোয়েস্ট পাঠানো হয়েছে!`);
+    });
+
+    $("reloadPcDefaultsBtn").addEventListener("click", () => {
+      const schema = getMirrorSchema(selectedPcId);
+      if (!schema) return;
+      lastRenderedMirrorKey = "";
+      renderPcMirrorControls(true);
+      showBanner(`${selectedPcId}-এর PC ডিফল্ট সেটিংস রিলোড হয়েছে।`, "info");
+    });
+
+    // ------------------------------------------------------------------
+    // Event Listeners for Live Sync & Interactions
+    // ------------------------------------------------------------------
+    fleetStrip.addEventListener("click", (e) => {
+      const card = e.target.closest(".pc-card");
+      if (!card) return;
+      const newPc = card.dataset.pc;
+      if (!newPc || newPc === selectedPcId) return;
+      selectedPcId = newPc;
+      localStorage.setItem("bb_selected_pc", selectedPcId);
+      lastRenderedMirrorKey = "";
+      renderAll();
+    });
+
+    $("addManualPcBtn").addEventListener("click", () => {
+      const raw = prompt("নতুন PC ID লিখুন (যেমন: pc_4):", `pc_${getAllPcIds().length + 1}`);
+      if (!raw) return;
+      const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+      if (!cleaned) return;
+      if (!manualPcIds.includes(cleaned)) {
+        manualPcIds.push(cleaned);
+        localStorage.setItem("bb_manual_pcs", JSON.stringify(manualPcIds));
+      }
+      selectedPcId = cleaned;
+      localStorage.setItem("bb_selected_pc", selectedPcId);
+      lastRenderedMirrorKey = "";
+      renderAll();
+    });
+
+    // Active Module Switch -> Immediately swap Module Settings card!
+    $("activeModuleSel").addEventListener("change", () => {
+      const st = pcStates[selectedPcId];
+      if (!st) return;
+      st.engine.active_module = $("activeModuleSel").value;
+      renderActiveModuleSettings();
+    });
+
+    $("selPresetSel").addEventListener("change", () => {
+      const schema = getMirrorSchema(selectedPcId);
+      const st = pcStates[selectedPcId];
+      if (!schema || !st) return;
+      const key = $("selPresetSel").value;
+      st.engine.account_selection_preset = key;
+      const p = (schema.selection_presets || []).find((x) => x.key === key);
+      $("selPresetHint").textContent = p ? p.hint : "";
+      if (key === "visual_picker") {
+        openVisualPicker();
+      } else if (p && p.expr) {
+        $("accountRangeInp").value = p.expr;
+        updateRangeMatchUI();
+      }
+    });
+
+    $("accountRangeInp").addEventListener("input", updateRangeMatchUI);
+    $("openPickerBtn").addEventListener("click", openVisualPicker);
+    $("clearOverridesBtn").addEventListener("click", () => {
+      if (pcStates[selectedPcId]) {
+        pcStates[selectedPcId].perAccountOverrides = {};
+        updateRangeMatchUI();
+      }
+    });
+
+    // Save in-memory edits on module & engine fields so switching tabs/heartbeat never wipes typing
+    $("moduleSettingsBody").addEventListener("input", (e) => {
+      const el = e.target.closest("[data-mod-key]");
+      const st = pcStates[selectedPcId];
+      if (!el || !st) return;
+      const m = st.engine.active_module;
+      const k = el.dataset.modKey;
+      st.moduleValuesByMod[m] = st.moduleValuesByMod[m] || {};
+      st.moduleValuesByMod[m][k] = el.type === "checkbox" ? el.checked : (el.type === "number" ? Number(el.value) : el.value);
+    });
+    $("moduleSettingsBody").addEventListener("change", (e) => {
+      const el = e.target.closest("[data-mod-key]");
+      const st = pcStates[selectedPcId];
+      if (!el || !st) return;
+      const m = st.engine.active_module;
+      const k = el.dataset.modKey;
+      st.moduleValuesByMod[m] = st.moduleValuesByMod[m] || {};
+      st.moduleValuesByMod[m][k] = el.type === "checkbox" ? el.checked : (el.type === "number" ? Number(el.value) : el.value);
+    });
+
+    ["displayModeSel", "execModeSel", "workersInp", "accountsCapInp", "launchModeSel", "startMaxChk",
+     "viewportSel", "cacheMbInp", "staggerInp", "waveSizeInp", "waveBreakInp", "highlighterChk",
+     "hideWebdriverChk", "cleanCacheChk", "preserveSwChk"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        if (pcStates[selectedPcId]) pcStates[selectedPcId].engine = collectCurrentEngineSettings();
+      });
+    });
+
+    ["profilesDirInp", "outputDirInp", "chromePathInp"].forEach((id) => {
+      $(id).addEventListener("input", () => {
+        if (pcStates[selectedPcId]) pcStates[selectedPcId].paths = collectCurrentPaths();
+      });
+    });
+
+    $("shutdownChk").addEventListener("change", () => {
+      $("shutdownRowEl").classList.toggle("active", $("shutdownChk").checked);
+    });
+
+    // Accordion toggle (mutually exclusive like run_backbone.py)
+    document.querySelectorAll("[data-acc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.dataset.acc;
+        document.querySelectorAll(".accordion").forEach((box) => {
+          if (box.id === targetId) box.classList.toggle("collapsed");
+          else box.classList.add("collapsed");
+        });
+      });
+    });
+
+    // Bottom Navigation Tabs
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        ["tabControl", "tabTerminal", "tabHistory"].forEach((id) => $(id).classList.toggle("hidden", id !== target));
+        if (target === "tabTerminal" && autoScroll) $("terminalBox").scrollTop = $("terminalBox").scrollHeight;
+      });
+    });
+
+    $("autoScrollBtn").addEventListener("click", () => {
+      autoScroll = !autoScroll;
+      $("autoScrollBtn").textContent = `Auto-Scroll: ${autoScroll ? "ON" : "OFF"}`;
+      if (autoScroll) $("terminalBox").scrollTop = $("terminalBox").scrollHeight;
+    });
+
+    $("copyTermBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(lastTerminalRaw || $("terminalBox").innerText);
+        $("copyTermBtn").textContent = "Copied!";
+        setTimeout(() => ($("copyTermBtn").textContent = "Copy"), 1500);
+      } catch (e) {}
+    });
+
+    // Firebase Auth & Fleet Listener
+    function detachFleet() { if (fleetRef) { off(fleetRef); fleetRef = null; } }
+    function attachFleet() {
+      detachFleet();
+      fleetRef = ref(db, "backbone");
+      onValue(fleetRef, (snap) => {
+        showBanner("");
+        fleetData = snap.val() || {};
+        renderAll();
+      }, (err) => {
+        if (err && String(err.code || err.message).toUpperCase().includes("PERMISSION_DENIED")) {
+          showBanner("Firebase Permission Denied! Realtime Database Rules যাচাই করুন।", "err");
+        } else {
+          showBanner(`Firebase Error: ${err.message || err}`, "err");
+        }
+      });
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.classList.add("hidden");
+      loginBtn.disabled = true;
+      loginBtn.textContent = "Signing in...";
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        await signInWithEmailAndPassword(auth, $("emailInput").value.trim(), $("passInput").value);
+      } catch (err) {
+        loginError.textContent = `লগইন ব্যর্থ: ${err.code || err.message}`;
+        loginError.classList.remove("hidden");
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = "Sign In & Load Fleet";
+      }
+    });
+
+    $("logoutBtn").addEventListener("click", async () => { detachFleet(); await signOut(auth); });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        $("operatorEmailEl").textContent = `Operator: ${user.email || user.uid}`;
+        loginView.classList.add("hidden");
+        mainView.classList.remove("hidden");
+        bottomNav.classList.remove("hidden");
+        attachFleet();
+      } else {
+        detachFleet();
+        mainView.classList.add("hidden");
+        bottomNav.classList.add("hidden");
+        loginView.classList.remove("hidden");
+      }
+    });
+
+    setInterval(() => {
+      if (auth.currentUser) {
+        renderFleetBar();
+        renderSelectedPcLive();
+      }
+    }, 15000);
+  </script>
+</body>
+</html>
